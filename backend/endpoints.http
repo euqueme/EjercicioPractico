@@ -1,0 +1,77 @@
+### ============================================================
+### Backend API — Ejemplos de uso
+### Usar con la extensión REST Client de VS Code o copiar los curl
+### Base URL: http://localhost:3000
+### ============================================================
+
+@baseUrl = http://localhost:3000
+
+### 1. Healthcheck — GET /api/health
+# Respuesta esperada: 200 { "status": "ok", "db": "connected" }
+# (503 { "status": "error", "db": "disconnected" } si la BD no responde)
+GET {{baseUrl}}/api/health
+
+### 1b. Healthcheck con curl
+# curl -s http://localhost:3000/api/health
+
+
+### 2. Crear solicitud — POST /api/solicitudes
+# Respuesta esperada: 201 con la solicitud creada + estado_correo final
+# (ENVIADO si la API de correos respondió OK, ERROR si falló;
+#  la solicitud SIEMPRE se guarda)
+POST {{baseUrl}}/api/solicitudes
+Content-Type: application/json
+
+{
+  "nombre": "Ana Pérez",
+  "correo": "ana@ejemplo.com",
+  "asunto": "Consulta sobre el servicio",
+  "mensaje": "Hola, quisiera información sobre el servicio de correos."
+}
+
+### 2b. Crear solicitud con curl
+# curl -s -X POST http://localhost:3000/api/solicitudes \
+#   -H "Content-Type: application/json" \
+#   -d '{"nombre":"Ana Pérez","correo":"ana@ejemplo.com","asunto":"Consulta sobre el servicio","mensaje":"Hola, quisiera información sobre el servicio de correos."}'
+
+### 2c. Crear solicitud inválida (debe devolver 400 con detalles por campo)
+# curl -s -X POST http://localhost:3000/api/solicitudes \
+#   -H "Content-Type: application/json" \
+#   -d '{"nombre":"A","correo":"malo","asunto":"ab","mensaje":"Corto"}'
+
+
+### 3. Listar solicitudes paginado — GET /api/solicitudes?page=&limit=
+# Respuesta esperada: 200 { data: [...], total: N, page: 1, limit: 10, totalPaginas: M }
+GET {{baseUrl}}/api/solicitudes?page=1&limit=10
+
+### 3b. Listar solicitudes con curl
+# curl -s "http://localhost:3000/api/solicitudes?page=1&limit=10"
+
+### 3c. Página 2 con 5 elementos
+# curl -s "http://localhost:3000/api/solicitudes?page=2&limit=5"
+
+
+### 4. Detalle de solicitud — GET /api/solicitudes/:id
+# Respuesta esperada: 200 con la solicitud + su bitácora de correos
+# (404 si no existe)
+GET {{baseUrl}}/api/solicitudes/1
+
+### 4b. Detalle con curl
+# curl -s http://localhost:3000/api/solicitudes/1
+
+### 4c. Detalle inexistente (debe devolver 404)
+# curl -s http://localhost:3000/api/solicitudes/99999
+
+
+### 5. Reintentar envío — POST /api/solicitudes/:id/reintentar (opcional)
+# Solo para solicitudes con estado_correo = 'ERROR'
+# Respuesta: 200 con la solicitud actualizada (ENVIADO si ahora funcionó)
+# 404 si no existe, 409 si su estado no es ERROR
+POST {{baseUrl}}/api/solicitudes/1/reintentar
+
+### 5b. Reintentar con curl
+# curl -s -X POST http://localhost:3000/api/solicitudes/1/reintentar
+
+
+### 6. Ruta inexistente (debe devolver 404)
+# curl -s http://localhost:3000/api/no-existe

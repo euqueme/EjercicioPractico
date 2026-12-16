@@ -111,9 +111,17 @@ export const SolicitudService = {
 
   /**
    * Listado paginado, orden descendente por fecha de creación.
+   * Forma HTTP: { data, total, page, limit, totalPaginas }
    */
   async listarSolicitudes(page = 1, limit = 10) {
-    return SolicitudRepository.listar(page, limit);
+    const pagina = await SolicitudRepository.listar(page, limit);
+    return {
+      data: pagina.items,
+      total: pagina.total,
+      page: pagina.page,
+      limit: pagina.limit,
+      totalPaginas: pagina.totalPaginas,
+    };
   },
 
   /**
