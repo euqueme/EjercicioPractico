@@ -1,11 +1,11 @@
 import { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
-import { pool, withTransaction } from '../config/database';
-import { bitacoraRepository } from '../repositories/bitacora.repository';
-import { solicitudesRepository } from '../repositories/solicitudes.repository';
+import { pool } from '../config/database';
+import { SolicitudRepository } from '../repositories/solicitudes.repository';
+import { registrarResultadoEnvio } from '../services/envios.service';
+import { BitacoraRepository } from '../repositories/bitacora.repository';
 import { correosService, ResultadoEnvio } from '../services/correos.service';
 
-/** Solicitud registrada se envía a la API externa de correos */
 const crearSolicitudSchema = z.object({
   nombre: z.string().min(1).max(100),
   correo: z.string().email().max(150),
@@ -16,13 +16,13 @@ const crearSolicitudSchema = z.object({
 export const correosController = {
   /**
    * POST /api/correos
-   * Registra la solicitud (PENDIENTE) y dispara el envío,
-   * actualizando estado y bitácora en una transacción.
+   * Registra la solicitud (PENDIENTE), envía vía API externa
+   * y persiste estado + bitácora dentro de una TRANSACCIÓN.
    */
   async crearYEnviar(req: Request, res: Response, next: NextFunction) {
     try {
       const data = crearSolicitudSchema.parse(req.body);
-      const solicitud = await solicitudesRepository.crear(data);
+      const solicitud = await SolicitudRepository.crear(data);
 
       const resultado: ResultadoEnvio = await correosService.enviar({
         id: solicitud.id,
@@ -31,20 +31,12 @@ export const correosController = {
         mensaje: solicitud.mensaje,
       });
 
-      // Transacción: actualizar estado + registrar bitácora de forma atómica
-      await withTransaction(async (client) => {
-        await client.query(
-          'UPDATE solicitudes SET estado_correo = $1 WHERE id = $2',
-          [resultado.exito ? 'ENVIADO' : 'ERROR', solicitud.id]
-        );
-        await client.query(
-          'INSERT INTO bitacora_correos (solicitud_id, respuesta_api, codigo_http) VALUES ($1, $2::jsonb, $3)',
-          [
-            solicitud.id,
-            resultado.respuestaApi ? JSON.stringify(resultado.respuestaApi) : null,
-            resultado.codigoHttp,
-          ]
-        );
+      // Transacción: estado + bitácora se guardan juntos o no se guardan
+      await registrarResultadoEnvio({
+        solicitudId: solicitud.id,
+        respuestaApi: resultado.respuestaApi,
+        codigoHttp: resultado.codigoHttp,
+        estadoResultado: resultado.exito ? 'ENVIADO' : 'ERROR',
       });
 
       res.status(201).json({
@@ -60,14 +52,13 @@ export const correosController = {
   async bitacora(req: Request, res: Response, next: NextFunction) {
     try {
       const solicitudId = z.coerce.number().int().positive().parse(req.params.solicitudId);
-      const registros = await bitacoraRepository.listarPorSolicitud(solicitudId);
-      res.json(registros);
+      res.json(await BitacoraRepository.obtenerPorSolicitudId(solicitudId));
     } catch (error) {
       next(error);
     }
   },
 
-  /** GET /api/correos/pendientes (sin uso actual, reservado para futuro worker) */
+  /** GET /api/correos/pendientes */
   async pendientes(_req: Request, res: Response, next: NextFunction) {
     try {
       const { rows } = await pool.query(

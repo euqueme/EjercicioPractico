@@ -1,68 +1,96 @@
 import { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
-import { solicitudesService } from '../services/solicitudes.service';
+import { SolicitudRepository } from '../repositories/solicitudes.repository';
+import { BitacoraRepository } from '../repositories/bitacora.repository';
+import { ErrorDB } from '../repositories/db-errors';
 import { validate } from '../middlewares/validate.middleware';
-import { ApiError } from '../middlewares/error.middleware';
 
 /** Esquema de validación para crear una solicitud */
-const crearSolicitudSchema = z.object({
+export const crearSolicitudSchema = z.object({
   nombre: z.string().min(1, 'El nombre es obligatorio').max(100),
   correo: z.string().email('Correo inválido').max(150),
   asunto: z.string().min(1, 'El asunto es obligatorio').max(200),
   mensaje: z.string().min(1, 'El mensaje es obligatorio'),
 });
 
-/** Identificador numérico positivo en los params */
 const idSchema = z.coerce.number().int().positive();
 
+/** Convierte ErrorDB en respuesta HTTP con su statusCode */
+function nextConEstado(error: unknown, next: NextFunction) {
+  next(error);
+}
+
 export const solicitudesController = {
+  /** POST /api/solicitudes */
   async crear(req: Request, res: Response, next: NextFunction) {
     try {
       const data = crearSolicitudSchema.parse(req.body);
-      const solicitud = await solicitudesService.crear(data);
+      const solicitud = await SolicitudRepository.crear({
+        ...data,
+        nombre: data.nombre.trim(),
+        correo: data.correo.trim().toLowerCase(),
+        asunto: data.asunto.trim(),
+      });
       res.status(201).json(solicitud);
     } catch (error) {
-      next(error);
+      nextConEstado(error, next);
     }
   },
 
-  async listar(_req: Request, res: Response, next: NextFunction) {
+  /** GET /api/solicitudes?page=1&limit=10 */
+  async listar(req: Request, res: Response, next: NextFunction) {
     try {
-      res.json(await solicitudesService.listar());
+      const page = Math.max(1, parseInt(String(req.query.page)) || 1);
+      const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit)) || 10));
+      res.json(await SolicitudRepository.listar(page, limit));
     } catch (error) {
-      next(error);
+      nextConEstado(error, next);
     }
   },
 
+  /** GET /api/solicitudes/:id */
   async obtenerPorId(req: Request, res: Response, next: NextFunction) {
     try {
       const id = idSchema.parse(req.params.id);
-      const solicitud = await solicitudesService.obtenerPorId(id);
+      const solicitud = await SolicitudRepository.obtenerPorId(id);
       if (!solicitud) {
-        const err: ApiError = new Error('Solicitud no encontrada');
-        err.statusCode = 404;
-        throw err;
+        throw new ErrorDB('Solicitud no encontrada', 404);
       }
       res.json(solicitud);
     } catch (error) {
-      next(error);
+      nextConEstado(error, next);
     }
   },
 
+  /** GET /api/solicitudes/:id/bitacora — historial de envíos */
+  async bitacora(req: Request, res: Response, next: NextFunction) {
+    try {
+      const id = idSchema.parse(req.params.id);
+      const solicitud = await SolicitudRepository.obtenerPorId(id);
+      if (!solicitud) {
+        throw new ErrorDB('Solicitud no encontrada', 404);
+      }
+      res.json(await BitacoraRepository.obtenerPorSolicitudId(id));
+    } catch (error) {
+      nextConEstado(error, next);
+    }
+  },
+
+  /** DELETE /api/solicitudes/:id */
   async eliminar(req: Request, res: Response, next: NextFunction) {
     try {
       const id = idSchema.parse(req.params.id);
-      const ok = await solicitudesService.eliminar(id);
-      if (!ok) {
-        const err: ApiError = new Error('Solicitud no encontrada');
-        err.statusCode = 404;
-        throw err;
+      const solicitud = await SolicitudRepository.obtenerPorId(id);
+      if (!solicitud) {
+        throw new ErrorDB('Solicitud no encontrada', 404);
       }
+      // ON DELETE CASCADE borra también su bitácora
+      await SolicitudRepository.eliminar(id);
       res.status(204).send();
     } catch (error) {
-      next(error);
+      nextConEstado(error, next);
     }
   },
 };
 
-export { crearSolicitudSchema, validate };
+export { validate };

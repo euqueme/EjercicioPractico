@@ -13,7 +13,7 @@ const correoSchema = z.object({
 });
 
 router.post('/', validate(correoSchema), correosController.crearYEnviar.bind(correosController));
-router.get('/bitacora/:solicitudId', correosController.bitacora.bind(correosController));
 router.get('/pendientes', correosController.pendientes.bind(correosController));
+router.get('/bitacora/:solicitudId', correosController.bitacora.bind(correosController));
 
 export default router;

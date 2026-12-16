@@ -1,4 +1,4 @@
-import { Pool, PoolClient, QueryResult } from 'pg';
+import { Pool, QueryResult } from 'pg';
 import dotenv from 'dotenv';
 import path from 'path';
 
@@ -32,30 +32,9 @@ export function query<T extends object>(
   return pool.query<T>(text, params);
 }
 
-/**
- * Ejecuta varias consultas dentro de una transacción.
- * Ejemplo:
- *   await withTransaction(async (client) => {
- *     await client.query('INSERT ...', [a]);
- *     await client.query('UPDATE ...', [b]);
- *   });
- */
-export async function withTransaction<T>(
-  callback: (client: PoolClient) => Promise<T>
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await callback(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
+// Nota: el helper de transacción (withTransaction) vive en
+// repositories/solicitudes.repository.ts para que los repositorios
+// compartan un único punto de gestión de conexiones y release.
 
 /**
  * Verifica la conexión ejecutando SELECT 1.
