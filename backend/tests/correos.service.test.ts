@@ -1,0 +1,171 @@
+import axios from 'axios';
+import { correosService, construirPayload, SolicitudParaEnvio } from '../src/services/correos.service';
+
+// Mock completo de axios: axios.post pasa a ser jest.fn()
+jest.mock('axios');
+const mockedAxios = axios as jest.Mocked<typeof axios>;
+
+const solicitud: SolicitudParaEnvio = {
+  id: 42,
+  nombre: 'Ana',
+  correo: 'destino@ejemplo.com',
+  asunto: 'Asunto',
+  mensaje: 'Contenido',
+};
+
+describe('correosService', () => {
+  beforeEach(() => {
+    process.env.API_CORREOS_URL = 'https://api.byb.test';
+    process.env.API_CORREOS_KEY = 'test-key-123';
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  // ---------- Éxito ----------
+  it('envío exitoso (200): devuelve ok=true, codigoHttp=200 y la respuesta', async () => {
+    mockedAxios.post.mockResolvedValueOnce({
+      status: 200,
+      data: { messageId: 'abc-123' },
+    } as never);
+
+    const resultado = await correosService.enviarSolicitud(solicitud);
+
+    expect(resultado).toEqual({
+      ok: true,
+      codigoHttp: 200,
+      respuesta: { messageId: 'abc-123' },
+    });
+
+    // Verifica contrato: URL, headers y body
+    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+    const [url, payload, config] = mockedAxios.post.mock.calls[0];
+    expect(url).toBe('https://api.byb.test/api/emails/send');
+    expect(config).toMatchObject({
+      headers: {
+        Authorization: 'Bearer test-key-123',
+        'Content-Type': 'application/json',
+      },
+      timeout: expect.any(Number),
+    });
+    expect(payload).toEqual({
+      to: ['destino@ejemplo.com'],
+      cc: [],
+      bcc: [],
+      subject: 'Asunto',
+      body: 'Contenido',
+      priority: 'normal',
+      attachments: [],
+      templateData: { companyName: 'BYB', headerTitle: 'Asunto' },
+    });
+  });
+
+  // ---------- Error HTTP 500 ----------
+  it('error 500 del API: devuelve ok=false, codigoHttp=500 y la respuesta del API', async () => {
+    const error = {
+      isAxiosError: true,
+      response: {
+        status: 500,
+        data: { message: 'Internal server error' },
+      },
+      message: 'Request failed with status code 500',
+    };
+    mockedAxios.post.mockRejectedValueOnce(error);
+    (axios.isAxiosError as unknown as jest.Mock).mockReturnValueOnce(true);
+
+    const resultado = await correosService.enviarSolicitud(solicitud);
+
+    expect(resultado.ok).toBe(false);
+    expect(resultado.codigoHttp).toBe(500);
+    expect(resultado.respuesta).toEqual({ message: 'Internal server error' });
+  });
+
+  // ---------- Timeout ----------
+  it('timeout: devuelve ok=false, codigoHttp=null y mensaje de timeout', async () => {
+    const error = {
+      isAxiosError: true,
+      code: 'ECONNABORTED',
+      message: 'timeout of 10000ms exceeded',
+    };
+    mockedAxios.post.mockRejectedValueOnce(error);
+    (axios.isAxiosError as unknown as jest.Mock).mockReturnValueOnce(true);
+
+    const resultado = await correosService.enviarSolicitud(solicitud);
+
+    expect(resultado.ok).toBe(false);
+    expect(resultado.codigoHttp).toBeNull();
+    expect(resultado.error).toMatch(/tiempo de espera/i);
+  });
+
+  // ---------- Error de red ----------
+  it('error de red (sin response): devuelve ok=false, codigoHttp=null y no lanza', async () => {
+    const error = {
+      isAxiosError: true,
+      code: 'ENOTFOUND',
+      message: 'getaddrinfo ENOTFOUND api.byb.test',
+    };
+    mockedAxios.post.mockRejectedValueOnce(error);
+    (axios.isAxiosError as unknown as jest.Mock).mockReturnValueOnce(true);
+
+    await expect(correosService.enviarSolicitud(solicitud)).resolves.toMatchObject({
+      ok: false,
+      codigoHttp: null,
+      error: expect.stringMatching(/red/i),
+    });
+  });
+
+  // ---------- Configuración ausente ----------
+  it('sin API_CORREOS_URL/KEY: devuelve ok=false sin llamar a axios', async () => {
+    delete process.env.API_CORREOS_URL;
+    delete process.env.API_CORREOS_KEY;
+
+    const resultado = await correosService.enviarSolicitud(solicitud);
+
+    expect(resultado).toMatchObject({ ok: false, codigoHttp: null });
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  // ---------- Reintentos ----------
+  it('reintentar: reintenta hasta tener éxito', async () => {
+    const err500 = {
+      isAxiosError: true,
+      response: { status: 500, data: { message: 'fail' } },
+      message: 'Request failed with status code 500',
+    };
+    mockedAxios.post
+      .mockRejectedValueOnce(err500)
+      .mockResolvedValueOnce({ status: 200, data: { messageId: 'ok' } } as never);
+    (axios.isAxiosError as unknown as jest.Mock).mockReturnValueOnce(true);
+
+    const resultado = await correosService.reintentar(solicitud, 3, 1);
+
+    expect(resultado).toMatchObject({ ok: true, codigoHttp: 200 });
+    expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+  });
+
+  it('reintentar: agota los intentos y devuelve el último error', async () => {
+    const err500 = {
+      isAxiosError: true,
+      response: { status: 500, data: { message: 'fail' } },
+      message: 'Request failed with status code 500',
+    };
+    mockedAxios.post.mockRejectedValue(err500);
+    (axios.isAxiosError as unknown as jest.Mock).mockReturnValue(true);
+
+    const resultado = await correosService.reintentar(solicitud, 3, 1);
+
+    expect(resultado).toMatchObject({ ok: false, codigoHttp: 500 });
+    expect(mockedAxios.post).toHaveBeenCalledTimes(3);
+  });
+
+  // ---------- Payload ----------
+  it('construirPayload: arma el contrato B&B correctamente', () => {
+    const payload = construirPayload(solicitud);
+    expect(payload.to).toEqual(['destino@ejemplo.com']);
+    expect(payload.templateData?.companyName).toBe('BYB');
+    expect(payload.templateData?.headerTitle).toBe('Asunto');
+  });
+});

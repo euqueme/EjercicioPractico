@@ -13,6 +13,7 @@ const correoSchema = z.object({
 });
 
 router.post('/', validate(correoSchema), correosController.crearYEnviar.bind(correosController));
+router.post('/reintentar/:solicitudId', correosController.reintentar.bind(correosController));
 router.get('/pendientes', correosController.pendientes.bind(correosController));
 router.get('/bitacora/:solicitudId', correosController.bitacora.bind(correosController));
 

@@ -1,63 +1,219 @@
-import axios from 'axios';
+import axios, { AxiosError } from 'axios';
 
-/** Resultado del intento de envío de correo */
+/**
+ * Servicio de integración con la API de correos de B&B.
+ *
+ * Contrato:
+ *   POST {API_CORREOS_URL}/api/emails/send
+ *   Authorization: Bearer {API_CORREOS_KEY}
+ *   Body: { to[], cc[], bcc[], subject, body, priority, attachments[], templateData{...} }
+ *
+ * Nunca lanza excepciones no controladas: siempre devuelve
+ * `{ ok, codigoHttp, respuesta }`.
+ */
+
+// ---------- Tipos del contrato ----------
+export interface Attachment {
+  filename?: string;
+  content?: string;
+  contentType?: string;
+}
+
+export interface TemplateData {
+  [clave: string]: string | number | boolean | undefined;
+}
+
+export interface EnviarCorreoPayload {
+  to: string[];
+  cc?: string[];
+  bcc?: string[];
+  subject: string;
+  body: string;
+  priority?: 'normal' | 'low' | 'high';
+  attachments?: Attachment[];
+  templateData?: TemplateData;
+}
+
+/** Resultado normalizado de cualquier intento de envío */
 export interface ResultadoEnvio {
-  exito: boolean;
+  ok: boolean;
   codigoHttp: number | null;
-  respuestaApi: Record<string, unknown> | null;
+  respuesta: Record<string, unknown> | null;
+  /** Mensaje de error legible (solo cuando ok=false) */
+  error?: string;
+}
+
+/** Datos de la solicitud tal como los guarda el backend */
+export interface SolicitudParaEnvio {
+  id: number;
+  nombre?: string;
+  correo: string;
+  asunto: string;
+  mensaje: string;
+}
+
+// ---------- Configuración ----------
+const TIMEOUT_MS = 10_000;
+const DEFAULT_TEMPLATE_DATA: TemplateData = { companyName: 'BYB', headerTitle: 'Titulo' };
+
+/**
+ * Lee URL y API key del entorno en cada llamada.
+ * Se lee dinámicamente (no en un const de módulo) para que los tests
+ * que hacen process.env.XXX = ... y las pruebas con dotenv funcionen sin problemas.
+ */
+function getConfig(): { url: string; apiKey: string } {
+  const url = (process.env.API_CORREOS_URL ?? '').replace(/\/+$/, ''); // sin slash final
+  const apiKey = process.env.API_CORREOS_KEY ?? '';
+  return { url, apiKey };
+}
+
+/** Construye el payload del contrato B&B a partir de una solicitud */
+export function construirPayload(solicitud: SolicitudParaEnvio): EnviarCorreoPayload {
+  return {
+    to: [solicitud.correo],
+    cc: [],
+    bcc: [],
+    subject: solicitud.asunto,
+    body: solicitud.mensaje,
+    priority: 'normal',
+    attachments: [],
+    templateData: {
+      ...DEFAULT_TEMPLATE_DATA,
+      headerTitle: solicitud.asunto,
+    },
+  };
 }
 
 /**
- * Servicio de integración con la API externa de correos.
- * Lee API_CORREOS_URL y API_CORREOS_KEY del entorno.
+ * Construye la respuesta de error normalizada.
  */
+function construirError(codigoHttp: number | null, error: string): ResultadoEnvio {
+  return { ok: false, codigoHttp, respuesta: { error }, error };
+}
+
+/** Indica si un error es de red/timeout (sin respuesta HTTP) */
+function esErrorDeRed(error: AxiosError): boolean {
+  if (!error.response) return true;
+  return error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT';
+}
+
+/** Texto legible para errores de axios */
+function describirError(error: AxiosError): string {
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+    return 'Tiempo de espera agotado al contactar la API de correos';
+  }
+  if (!error.response) {
+    return `Error de red: ${error.message}`;
+  }
+  return `La API de correos respondió con HTTP ${error.response.status}`;
+}
+
+// ---------- Servicio ----------
 export const correosService = {
-  async enviar(solicitud: {
-    id: number;
-    correo: string;
-    asunto: string;
-    mensaje: string;
-  }): Promise<ResultadoEnvio> {
-    const url = process.env.API_CORREOS_URL;
-    const apiKey = process.env.API_CORREOS_KEY;
+  /**
+   * Envía el correo a la API de B&B.
+   * No lanza excepciones: devuelve { ok, codigoHttp, respuesta }.
+   */
+  async enviar(payload: EnviarCorreoPayload): Promise<ResultadoEnvio> {
+    const { url, apiKey } = getConfig();
 
     if (!url || !apiKey) {
-      console.warn('[correos] API_CORREOS_URL o API_CORREOS_KEY no configuradas');
-      return {
-        exito: false,
-        codigoHttp: null,
-        respuestaApi: { error: 'API de correos no configurada' },
-      };
+      const mensaje = 'API de correos no configurada (API_CORREOS_URL / API_CORREOS_KEY)';
+      console.warn(`[correos] ${mensaje}`);
+      return construirError(null, mensaje);
     }
 
+    const endpoint = `${url}/api/emails/send`;
+
     try {
-      const response = await axios.post(
-        url,
-        {
-          destinatario: solicitud.correo,
-          asunto: solicitud.asunto,
-          mensaje: solicitud.mensaje,
+      const response = await axios.post(endpoint, payload, {
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
         },
-        {
-          headers: { Authorization: `Bearer ${apiKey}` },
-          timeout: 10_000,
-        }
-      );
+        timeout: TIMEOUT_MS,
+      });
+
       return {
-        exito: response.status >= 200 && response.status < 300,
+        ok: response.status >= 200 && response.status < 300,
         codigoHttp: response.status,
-        respuestaApi: response.data as Record<string, unknown>,
+        respuesta:
+          typeof response.data === 'object' && response.data !== null
+            ? (response.data as Record<string, unknown>)
+            : { data: response.data },
       };
     } catch (error) {
+      // Manejo controlado de errores HTTP, timeout y red (nunca re-lanza)
       if (axios.isAxiosError(error)) {
+        const codigoHttp = esErrorDeRed(error) ? null : (error.response?.status ?? null);
+        const respuestaApi =
+          error.response?.data && typeof error.response.data === 'object'
+            ? (error.response.data as Record<string, unknown>)
+            : null;
+        const mensaje = describirError(error);
+
+        console.error(
+          `[correos] Error enviando correo${codigoHttp ? ` (HTTP ${codigoHttp})` : ''}: ${mensaje}`
+        );
+
         return {
-          exito: false,
-          codigoHttp: error.response?.status ?? null,
-          respuestaApi:
-            (error.response?.data as Record<string, unknown>) ?? { error: error.message },
+          ok: false,
+          codigoHttp,
+          respuesta: respuestaApi ?? { error: mensaje },
+          error: mensaje,
         };
       }
-      return { exito: false, codigoHttp: null, respuestaApi: { error: 'Error desconocido' } };
+
+      // Error inesperado no relacionado con axios (ej. bug de programación)
+      console.error('[correos] Error inesperado:', error);
+      return construirError(null, 'Error inesperado al enviar el correo');
     }
   },
+
+  /**
+   * Envía el correo generado a partir de una solicitud del backend.
+   * Atajo sobre `enviar` que arma el payload del contrato.
+   */
+  async enviarSolicitud(solicitud: SolicitudParaEnvio): Promise<ResultadoEnvio> {
+    return this.enviar(construirPayload(solicitud));
+  },
+
+  /**
+   * Reintenta el envío de una solicitud.
+   * - `intentos`: número total de intentos (default 3).
+   * - `esperaMs`: espera entre intentos (backoff lineal, default 1000ms).
+   * Devuelve el resultado del último intento (o del primero que tenga éxito).
+   * Nunca lanza: si todos fallan, devuelve el último ResultadoEnvio con ok=false.
+   */
+  async reintentar(
+    solicitud: SolicitudParaEnvio,
+    intentos = 3,
+    esperaMs = 1000
+  ): Promise<ResultadoEnvio> {
+    const totalIntentos = Math.max(1, intentos);
+    let ultimoResultado: ResultadoEnvio = construirError(null, 'Sin intentos ejecutados');
+
+    for (let intento = 1; intento <= totalIntentos; intento++) {
+      ultimoResultado = await this.enviarSolicitud(solicitud);
+      if (ultimoResultado.ok) return ultimoResultado;
+
+      if (intento < totalIntentos) {
+        console.warn(
+          `[correos] Intento ${intento}/${totalIntentos} fallido (solicitud ${solicitud.id}); reintentando en ${esperaMs}ms`
+        );
+        await esperar(esperaMs);
+      }
+    }
+
+    console.error(
+      `[correos] Todos los ${totalIntentos} intentos fallaron para la solicitud ${solicitud.id}`
+    );
+    return ultimoResultado;
+  },
 };
+
+function esperar(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export default correosService;

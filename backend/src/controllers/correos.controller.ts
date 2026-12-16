@@ -24,8 +24,9 @@ export const correosController = {
       const data = crearSolicitudSchema.parse(req.body);
       const solicitud = await SolicitudRepository.crear(data);
 
-      const resultado: ResultadoEnvio = await correosService.enviar({
+      const resultado: ResultadoEnvio = await correosService.enviarSolicitud({
         id: solicitud.id,
+        nombre: solicitud.nombre,
         correo: solicitud.correo,
         asunto: solicitud.asunto,
         mensaje: solicitud.mensaje,
@@ -34,14 +35,52 @@ export const correosController = {
       // Transacción: estado + bitácora se guardan juntos o no se guardan
       await registrarResultadoEnvio({
         solicitudId: solicitud.id,
-        respuestaApi: resultado.respuestaApi,
+        respuestaApi: resultado.respuesta,
         codigoHttp: resultado.codigoHttp,
-        estadoResultado: resultado.exito ? 'ENVIADO' : 'ERROR',
+        estadoResultado: resultado.ok ? 'ENVIADO' : 'ERROR',
       });
 
       res.status(201).json({
         ...solicitud,
-        estado_correo: resultado.exito ? 'ENVIADO' : 'ERROR',
+        estado_correo: resultado.ok ? 'ENVIADO' : 'ERROR',
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * POST /api/correos/reintentar/:solicitudId
+   * Reintenta el envío de una solicitud existente (hasta 3 intentos).
+   */
+  async reintentar(req: Request, res: Response, next: NextFunction) {
+    try {
+      const id = z.coerce.number().int().positive().parse(req.params.solicitudId);
+      const solicitud = await SolicitudRepository.obtenerPorId(id);
+      if (!solicitud) {
+        res.status(404).json({ error: 'Solicitud no encontrada' });
+        return;
+      }
+
+      const resultado: ResultadoEnvio = await correosService.reintentar({
+        id: solicitud.id,
+        nombre: solicitud.nombre,
+        correo: solicitud.correo,
+        asunto: solicitud.asunto,
+        mensaje: solicitud.mensaje,
+      });
+
+      await registrarResultadoEnvio({
+        solicitudId: solicitud.id,
+        respuestaApi: resultado.respuesta,
+        codigoHttp: resultado.codigoHttp,
+        estadoResultado: resultado.ok ? 'ENVIADO' : 'ERROR',
+      });
+
+      res.json({
+        id: solicitud.id,
+        estado_correo: resultado.ok ? 'ENVIADO' : 'ERROR',
+        codigoHttp: resultado.codigoHttp,
       });
     } catch (error) {
       next(error);
