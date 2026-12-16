@@ -234,7 +234,14 @@ describe('SolicitudService', () => {
       const resultado = await SolicitudService.listarSolicitudes(2, 5);
 
       expect(mockSolicitudRepo.listar).toHaveBeenCalledWith(2, 5);
-      expect(resultado).toEqual(pagina);
+      // Forma HTTP: { data, total, page, limit, totalPaginas }
+      expect(resultado).toEqual({
+        data: [solicitudCreada],
+        total: 1,
+        page: 2,
+        limit: 5,
+        totalPaginas: 1,
+      });
     });
 
     it('usa valores por defecto page=1, limit=10', async () => {
