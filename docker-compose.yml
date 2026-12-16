@@ -8,11 +8,13 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        # Vite hornea VITE_API_URL en build time
+        VITE_API_URL: ${VITE_API_URL}
     container_name: app-frontend
     ports:
       - "8080:80"
     environment:
-      # Vite inyecta esto en build time
       - VITE_API_URL=${VITE_API_URL}
     depends_on:
       backend:
