@@ -1,0 +1,2 @@
+-- Scripts aquí se ejecutan solo la primera vez que se crea el volumen
+-- (docker-entrypoint-initdb.d)

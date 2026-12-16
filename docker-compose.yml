@@ -1,0 +1,80 @@
+# ============================================
+# Stack Full-Stack: Frontend + Backend + DB
+# ============================================
+
+services:
+  # ---------- FRONTEND: React + Vite servido por Nginx ----------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: app-frontend
+    ports:
+      - "8080:80"
+    environment:
+      # Vite inyecta esto en build time
+      - VITE_API_URL=${VITE_API_URL}
+    depends_on:
+      backend:
+        condition: service_started
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  # ---------- BACKEND: Node.js + Express (TypeScript) ----------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: app-backend
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=${PORT}
+      - DB_HOST=db
+      - DB_PORT=${DB_PORT}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_NAME=${DB_NAME}
+      - API_CORREOS_URL=${API_CORREOS_URL}
+      - API_CORREOS_KEY=${API_CORREOS_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  # ---------- DATABASE: PostgreSQL 16 ----------
+  db:
+    image: postgres:16-alpine
+    container_name: app-db
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Scripts .sql o .sh que se ejecutan solo en el primer arranque
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - app-network
+    restart: unless-stopped
+
+# ---------- Redes ----------
+networks:
+  app-network:
+    driver: bridge
+
+# ---------- Volúmenes ----------
+volumes:
+  db-data:
+    driver: local
