@@ -15,8 +15,12 @@ export function App() {
   return (
     <BrowserRouter>
       <div className="app-shell">
-        <nav aria-label="Navegación principal">
-          <NavLink to="/">Solicitudes</NavLink> | <NavLink to="/nueva">Nueva solicitud</NavLink>
+        <nav className="app-nav" aria-label="Navegación principal">
+          <span className="brand">Solicitudes de Correo</span>
+          <NavLink to="/" end>
+            Solicitudes
+          </NavLink>
+          <NavLink to="/nueva">Nueva solicitud</NavLink>
         </nav>
 
         <main>

@@ -1,17 +1,10 @@
-import { useParams } from 'react-router-dom';
+import { DetalleSolicitud } from '../components/DetalleSolicitud';
 
 /**
- * Ruta `/solicitudes/:id` — Detalle de una solicitud (solicitud + bitácora).
- * Placeholder de infraestructura: el componente visual se implementa después.
+ * Ruta `/solicitudes/:id` — Detalle de una solicitud.
  */
 export function DetalleSolicitudPage() {
-  const { id } = useParams<{ id: string }>();
-  return (
-    <section>
-      <h1>Detalle de la solicitud #{id}</h1>
-      <p>Placeholder — aquí irá el detalle y la bitácora de correos.</p>
-    </section>
-  );
+  return <DetalleSolicitud />;
 }
 
 export default DetalleSolicitudPage;

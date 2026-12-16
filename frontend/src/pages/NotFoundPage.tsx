@@ -1,13 +1,15 @@
+import { Link } from 'react-router-dom';
+
 /**
  * Ruta comodín `*` — página 404 del frontend.
- * Placeholder de infraestructura.
  */
 export function NotFoundPage() {
   return (
-    <section>
+    <div className="card">
       <h1>404 — Página no encontrada</h1>
       <p>La ruta solicitada no existe.</p>
-    </section>
+      <Link to="/">Volver a la lista de solicitudes</Link>
+    </div>
   );
 }
 
