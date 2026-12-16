@@ -1,0 +1,268 @@
+{
+  "info": {
+    "_postman_id": "3f6f1f9a-6d1c-4a7a-9a0e-7f0f2b9e1a10",
+    "name": "EjercicioPractico — Solicitudes de Correo",
+    "description": "Colección de endpoints del backend Express. Base URL configurable via variable {{baseUrl}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "solicitudId",
+      "value": "1",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Healthcheck",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "health"]
+        },
+        "description": "Ejecuta SELECT 1 contra PostgreSQL. 200 si la BD responde, 503 si está caída."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('db connected', function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.status).to.eql('ok');",
+              "  pm.expect(json.db).to.eql('connected');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "2. Crear solicitud",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"Ana Pérez\",\n  \"correo\": \"ana@ejemplo.com\",\n  \"asunto\": \"Consulta sobre el servicio\",\n  \"mensaje\": \"Hola, quisiera información sobre el servicio de correos.\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/solicitudes",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "solicitudes"]
+        },
+        "description": "Crea una solicitud, intenta enviar el correo y devuelve la solicitud con su estado final (ENVIADO o ERROR)."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', function () { pm.response.to.have.status(201); });",
+              "pm.test('devuelve id y estado_correo', function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.id).to.be.a('number');",
+              "  pm.expect(['ENVIADO', 'ERROR', 'PENDIENTE']).to.include(json.estado_correo);",
+              "  pm.collectionVariables.set('solicitudId', json.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "2b. Crear solicitud inválida (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nombre\": \"A\",\n  \"correo\": \"correo-malo\",\n  \"asunto\": \"ab\",\n  \"mensaje\": \"hola\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/solicitudes",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "solicitudes"]
+        },
+        "description": "Datos inválidos: devuelve 400 con el detalle por campo."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', function () { pm.response.to.have.status(400); });",
+              "pm.test('devuelve detalles', function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.detalles).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "3. Listar solicitudes (paginado)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/solicitudes?page=1&limit=10",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "solicitudes"],
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "limit", "value": "10" }
+          ]
+        },
+        "description": "Listado paginado, ordenado por creado_en descendente. Devuelve { data, total, page, limit, totalPaginas }."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('forma paginada', function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.data).to.be.an('array');",
+              "  pm.expect(json).to.have.property('total');",
+              "  pm.expect(json).to.have.property('page');",
+              "  pm.expect(json).to.have.property('totalPaginas');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "4. Detalle de solicitud",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/solicitudes/{{solicitudId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "solicitudes", "{{solicitudId}}"]
+        },
+        "description": "Solicitud + bitácora de correos. 404 si no existe."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('incluye bitacora', function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(json.bitacora).to.be.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "4b. Detalle inexistente (404)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/solicitudes/99999",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "solicitudes", "99999"]
+        },
+        "description": "Solicitud inexistente: devuelve 404."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 404', function () { pm.response.to.have.status(404); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "5. Reintentar envío (opcional)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/solicitudes/{{solicitudId}}/reintentar",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "solicitudes", "{{solicitudId}}", "reintentar"]
+        },
+        "description": "Reintenta el envío (hasta 3 intentos) de una solicitud en estado ERROR. 404 si no existe, 409 si su estado no es ERROR."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('devuelve estado_correo', function () {",
+              "  const json = pm.response.json();",
+              "  pm.expect(['ENVIADO', 'ERROR']).to.include(json.estado_correo);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "6. Ruta inexistente (404)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/no-existe",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "no-existe"]
+        },
+        "description": "Ruta no montada: 404 con mensaje claro."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 404', function () { pm.response.to.have.status(404); });"
+            ]
+          }
+        }
+      ],
+      "response": []
+    }
+  ]
+}
