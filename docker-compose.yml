@@ -41,6 +41,9 @@ services:
       - API_CORREOS_URL=${API_CORREOS_URL}
       - API_CORREOS_KEY=${API_CORREOS_KEY}
       - API_CORREOS_MODE=${API_CORREOS_MODE:-real}
+      - CORREOS_TO=${CORREOS_TO:-}
+      - CORREOS_CC=${CORREOS_CC:-}
+      - CORREOS_BCC=${CORREOS_BCC:-}
     depends_on:
       db:
         condition: service_healthy

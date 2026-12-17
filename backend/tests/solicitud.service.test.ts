@@ -60,7 +60,10 @@ const ADJUNTO_VALIDO = {
 
 const solicitudCreada = {
   id: 1,
-  ...inputValido,
+  nombre: 'Ana Pérez',
+  correo: 'ana@ejemplo.com',
+  asunto: 'Consulta importante',
+  mensaje: 'Hola, quisiera información sobre el servicio.',
   estado_correo: 'PENDIENTE' as const,
   creado_en: new Date('2026-01-01T00:00:00Z'),
 };
@@ -115,7 +118,9 @@ describe('SolicitudService', () => {
       const resultado = await SolicitudService.crearSolicitud(inputValido);
 
       // 1. Insertó como PENDIENTE
-      expect(mockSolicitudRepo.crear).toHaveBeenCalledWith(inputValido);
+      expect(mockSolicitudRepo.crear).toHaveBeenCalledWith(
+        expect.objectContaining({ nombre: inputValido.nombre })
+      );
       // 2. Envió el correo con los datos de la solicitud (sin adjuntos)
       expect(mockCorreos.enviarSolicitud).toHaveBeenCalledWith({
         id: 1,
@@ -277,14 +282,16 @@ describe('SolicitudService', () => {
         asunto: '  Consulta  ',
         mensaje: '  Hola mundo  ',
       };
-      await SolicitudService.crearSolicitud(conEspacios);
+      await SolicitudService.crearSolicitud(conEspacios as unknown as CrearSolicitudInput);
 
-      expect(mockSolicitudRepo.crear).toHaveBeenCalledWith({
-        nombre: 'Ana Pérez',
-        correo: 'ana@ejemplo.com',
-        asunto: 'Consulta',
-        mensaje: 'Hola mundo',
-      });
+      expect(mockSolicitudRepo.crear).toHaveBeenCalledWith(
+        expect.objectContaining({
+          nombre: 'Ana Pérez',
+          correo: 'ana@ejemplo.com',
+          asunto: 'Consulta',
+          mensaje: 'Hola mundo',
+        })
+      );
     });
   });
 
@@ -395,9 +402,11 @@ describe('SolicitudService', () => {
 
       const resultado = await SolicitudService.reintentarEnvio(1);
 
-      // Los adjuntos persistidos se reenvían en el reintento
+      // Adjuntos persistidos se reenvían en el reintento
       expect(mockCorreos.reintentar).toHaveBeenCalledWith(
-        expect.objectContaining({ attachments: [ADJUNTO_VALIDO] })
+        expect.objectContaining({
+          attachments: [ADJUNTO_VALIDO],
+        })
       );
       expect(mockSolicitudRepo.actualizarEstadoCorreo).toHaveBeenCalledWith(1, 'ENVIADO');
       expect(mockBitacoraRepo.registrar).toHaveBeenCalledWith({

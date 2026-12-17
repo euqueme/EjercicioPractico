@@ -1,5 +1,11 @@
 import axios from 'axios';
-import { correosService, construirPayload, SolicitudParaEnvio } from '../src/services/correos.service';
+import type { EnviarCorreoPayload } from '../src/services/correos.service';
+import {
+  correosService,
+  construirPayload,
+  obtenerDestinatariosConfig,
+  SolicitudParaEnvio,
+} from '../src/services/correos.service';
 
 // Mock completo de axios: axios.post pasa a ser jest.fn()
 jest.mock('axios');
@@ -18,6 +24,9 @@ describe('correosService', () => {
     process.env.API_CORREOS_URL = 'https://api.byb.test';
     process.env.API_CORREOS_KEY = 'test-key-123';
     delete process.env.API_CORREOS_MODE;
+    delete process.env.CORREOS_TO;
+    delete process.env.CORREOS_CC;
+    delete process.env.CORREOS_BCC;
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
   });
@@ -160,6 +169,49 @@ describe('correosService', () => {
 
     expect(resultado).toMatchObject({ ok: false, codigoHttp: 500 });
     expect(mockedAxios.post).toHaveBeenCalledTimes(3);
+  });
+
+  // ---------- Destinatarios fijos del .env ----------
+  it('obtenerDestinatariosConfig: lee CORREOS_TO/CC/BCC del .env, separados por coma', () => {
+    process.env.CORREOS_TO = 'luis@x.com, Maria@X.com';
+    process.env.CORREOS_CC = 'contabilidad@x.com';
+    process.env.CORREOS_BCC = 'auditoria@x.com';
+
+    const config = obtenerDestinatariosConfig();
+    expect(config).toEqual({
+      to: ['luis@x.com', 'maria@x.com'],
+      cc: ['contabilidad@x.com'],
+      bcc: ['auditoria@x.com'],
+    });
+  });
+
+  it('obtenerDestinatariosConfig: sin variables devuelve listas vacías', () => {
+    expect(obtenerDestinatariosConfig()).toEqual({ to: [], cc: [], bcc: [] });
+  });
+
+  it('payload: CORREOS_TO se suma al correo del solicitante en "to" (sin duplicados)', async () => {
+    process.env.CORREOS_TO = 'mesa-ayuda@byb.com, ana@ejemplo.com'; // duplicado del solicitante
+    process.env.CORREOS_CC = 'soporte@byb.com';
+    process.env.CORREOS_BCC = 'auditoria@byb.com';
+    mockedAxios.post.mockResolvedValueOnce({ status: 200, data: { messageId: 'x' } } as never);
+
+    await correosService.enviarSolicitud(solicitud);
+
+    const payload = mockedAxios.post.mock.calls[0][1] as EnviarCorreoPayload;
+    expect(payload.to).toEqual(['destino@ejemplo.com', 'mesa-ayuda@byb.com', 'ana@ejemplo.com']);
+    expect(payload.cc).toEqual(['soporte@byb.com']);
+    expect(payload.bcc).toEqual(['auditoria@byb.com']);
+  });
+
+  it('payload: sin CORREOS_* el to es solo el correo del solicitante', async () => {
+    mockedAxios.post.mockResolvedValueOnce({ status: 200, data: { messageId: 'x' } } as never);
+
+    await correosService.enviarSolicitud(solicitud);
+
+    const payload = mockedAxios.post.mock.calls[0][1] as EnviarCorreoPayload;
+    expect(payload.to).toEqual(['destino@ejemplo.com']);
+    expect(payload.cc).toEqual([]);
+    expect(payload.bcc).toEqual([]);
   });
 
   // ---------- Payload ----------

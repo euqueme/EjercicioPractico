@@ -11,47 +11,47 @@ Guardar en `docs/capturas/` con los nombres sugeridos.
 
 ## 1. Frontend — Formulario de nueva solicitud
 
-- [ ] **Validación de errores** (`docs/capturas/frontend-formulario-errores.png`)
+- [x] **Validación de errores** (`docs/capturas/frontend-formulario-errores.png`)
   - Abrir http://localhost:8080/nueva
   - Enviar el formulario vacío (y/o con correo inválido)
   - **Debe verse:** los mensajes de error en rojo bajo cada campo
     ("El nombre es obligatorio", "Correo electrónico inválido", …)
 
-- [ ] **Envío exitoso** (`docs/capturas/frontend-formulario-exito.png`)
+- [x] **Envío exitoso** (`docs/capturas/frontend-formulario-exito.png`)
   - Rellenar: nombre, correo, asunto y mensaje válidos → pulsar "Crear solicitud"
   - **Debe verse:** la alerta verde "¡Solicitud creada con éxito! (ID N) — Estado del
     correo: ENVIADO" (o ERROR si la API de correos no está configurada)
 
 ## 2. Frontend — Lista de solicitudes
 
-- [ ] **Tabla con solicitudes** (`docs/capturas/frontend-lista.png`)
+- [x] **Tabla con solicitudes** (`docs/capturas/frontend-lista.png`)
   - Abrir http://localhost:8080/
   - **Debe verse:** la tabla con id, nombre, correo, asunto, badge de estado
     (verde ENVIADO / amarillo PENDIENTE / rojo ERROR), fecha y link "Ver detalle"
 
-- [ ] **Paginación** (opcional) (`docs/capturas/frontend-lista-paginacion.png`)
+- [x] **Paginación** (opcional) (`docs/capturas/frontend-lista-paginacion.png`)
   - Con más de 5 solicitudes, elegir "5" en "Por página" y pulsar "Siguiente"
   - **Debe verse:** el resumen "Página 2 de N — M solicitudes" y los controles
 
 ## 3. Frontend — Detalle de solicitud
 
-- [ ] **Detalle y bitácora** (`docs/capturas/frontend-detalle.png`)
+- [x] **Detalle y bitácora** (`docs/capturas/frontend-detalle.png`)
   - Pulsar "Ver detalle" en una fila de la lista (URL `/solicitudes/:id`)
   - **Debe verse:** todos los campos de la solicitud + la sección "Bitácora de correos"
     con código HTTP, fecha y respuesta JSON de cada intento
 
-- [ ] **Detalle 404** (`docs/capturas/frontend-detalle-404.png`)
+- [x] **Detalle 404** (`docs/capturas/frontend-detalle-404.png`)
   - Abrir http://localhost:8080/solicitudes/99999
   - **Debe verse:** la alerta roja "Solicitud no encontrada. No existe ninguna
     solicitud con ID 99999."
 
 ## 4. Servicios y API
 
-- [ ] **Healthcheck** (`docs/capturas/api-health.png`)
+- [x] **Healthcheck** (`docs/capturas/api-health.png`)
   - `curl -s http://localhost:3000/api/health`
   - **Debe verse:** `{"status":"ok","db":"connected",...}`
 
-- [ ] **Contenedores en ejecución** (`docs/capturas/docker-compose-ps.png`)
+- [x] **Contenedores en ejecución** (`docs/capturas/docker-compose-ps.png`)
   - `docker compose ps`
   - **Debe verse:** `app-frontend` (8080), `app-backend` (3000), `app-db` (5432)
     con estado `healthy`/`running`

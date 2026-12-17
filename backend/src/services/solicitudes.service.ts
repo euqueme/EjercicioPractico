@@ -8,6 +8,7 @@ import { ValidationError, NotFoundError, ConflictError } from '../errors/domain.
 // =====================================================
 // Adjuntos (attachments)
 // =====================================================
+/** Máximo de adjuntos por solicitud */
 const MAX_ADJUNTOS = 5;
 const MAX_TAMANO_BINARIO = 5 * 1024 * 1024; // 5 MB por archivo (binario)
 
@@ -137,6 +138,7 @@ export const SolicitudService = {
     }
 
     // 3. Enviar correo (enviarConfirmacion) — nunca lanza, devuelve ResultadoEnvio
+    // Los destinatarios fijos (To/Cc/Bcc) los aporta la configuración (.env)
     const resultado = await correosService.enviarSolicitud({
       id: solicitud.id,
       nombre: solicitud.nombre,
@@ -200,6 +202,7 @@ export const SolicitudService = {
     }
 
     // Reenviar incluyendo los adjuntos originales persistidos
+    // Los destinatarios fijos los aporta la configuración (.env) en el envío
     const archivos = await ArchivosRepository.listarPorSolicitud(id);
     const resultado = await correosService.reintentar({
       id: solicitud.id,

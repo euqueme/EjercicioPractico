@@ -97,12 +97,36 @@ function getConfig(): { url: string; apiKey: string } {
   return { url, apiKey };
 }
 
+/**
+ * Destinatarios fijos de la operación, configurados por .env (no por solicitud):
+ *   CORREOS_TO   → destinatarios adicionales del campo To (separados por coma)
+ *   CORREOS_CC   → copias
+ *   CORREOS_BCC  → copias ocultas
+ */
+function leerListaEnv(nombre: string): string[] {
+  return (process.env[nombre] ?? '')
+    .split(/[,;\n]/)
+    .map((c) => c.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function obtenerDestinatariosConfig(): { to: string[]; cc: string[]; bcc: string[] } {
+  return {
+    to: leerListaEnv('CORREOS_TO'),
+    cc: leerListaEnv('CORREOS_CC'),
+    bcc: leerListaEnv('CORREOS_BCC'),
+  };
+}
+
 /** Construye el payload del contrato B&B a partir de una solicitud */
 export function construirPayload(solicitud: SolicitudParaEnvio): EnviarCorreoPayload {
+  const config = obtenerDestinatariosConfig();
+  // "to" = correo del solicitante + destinatarios fijos del .env (sin duplicados)
+  const to = Array.from(new Set([solicitud.correo, ...config.to]));
   return {
-    to: [solicitud.correo],
-    cc: [],
-    bcc: [],
+    to,
+    cc: config.cc,
+    bcc: config.bcc,
     subject: solicitud.asunto,
     body: solicitud.mensaje,
     priority: 'normal',

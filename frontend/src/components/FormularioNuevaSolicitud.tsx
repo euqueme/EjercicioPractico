@@ -12,13 +12,6 @@ type ErroresCampo = Partial<Record<keyof CrearSolicitudPayload, string>>;
 
 const CORREO_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-const VALORES_INICIALES: CrearSolicitudPayload = {
-  nombre: '',
-  correo: '',
-  asunto: '',
-  mensaje: '',
-};
-
 /**
  * Valida los campos del formulario en cliente.
  * Reglas (alineadas con el backend):
@@ -26,6 +19,7 @@ const VALORES_INICIALES: CrearSolicitudPayload = {
  *   correo  → obligatorio, formato válido
  *   asunto  → obligatorio, 3-200
  *   mensaje → obligatorio, 5-2000
+ * Los destinatarios fijos (To/Cc/Bcc) se configuran en el .env del backend.
  */
 export function validarSolicitud(valores: CrearSolicitudPayload): ErroresCampo {
   const errores: ErroresCampo = {};
@@ -52,9 +46,17 @@ export function validarSolicitud(valores: CrearSolicitudPayload): ErroresCampo {
   return errores;
 }
 
+/** Valores iniciales del formulario */
+const VALORES_INICIALES: CrearSolicitudPayload = {
+  nombre: '',
+  correo: '',
+  asunto: '',
+  mensaje: '',
+};
+
 export function FormularioNuevaSolicitud() {
   const navigate = useNavigate();
-  const [valores, setValores] = useState<CrearSolicitudPayload>(VALORES_INICIALES);
+  const [valores, setValores] = useState(VALORES_INICIALES);
   const [errores, setErrores] = useState<ErroresCampo>({});
   const [tocado, setTocado] = useState<Partial<Record<keyof CrearSolicitudPayload, boolean>>>({});
   const [enviando, setEnviando] = useState(false);
