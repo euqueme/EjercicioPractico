@@ -49,7 +49,10 @@ services:
 
   # ---------- DATABASE: PostgreSQL 16 ----------
   db:
-    image: postgres:16-alpine
+    build:
+      context: ./db
+      dockerfile: Dockerfile
+    image: solicitudes-db:16
     container_name: app-db
     environment:
       - POSTGRES_USER=${DB_USER}
@@ -59,8 +62,6 @@ services:
       - "5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
-      # Scripts .sql o .sh que se ejecutan solo en el primer arranque
-      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s

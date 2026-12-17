@@ -450,6 +450,7 @@ docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\\d
 │   ├── verify.sh                # Verificación E2E de 4 endpoints
 │   └── smoke-test.sh            # Smoke test con curl
 ├── db/
+│   ├── Dockerfile               # PostgreSQL 16 + inclusión de init.sql
 │   └── init/
 │       ├── init.sql             # Esquema: solicitudes + bitacora_correos
 │       └── README.md
