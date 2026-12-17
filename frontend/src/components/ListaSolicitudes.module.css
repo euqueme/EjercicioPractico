@@ -23,8 +23,22 @@
 
 .tabla {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.92rem;
+}
+
+.tabla th:nth-child(1) { width: 6%; }
+.tabla th:nth-child(2) { width: 14%; }
+.tabla th:nth-child(3) { width: 20%; }
+.tabla th:nth-child(4) { width: 20%; }
+.tabla th:nth-child(5) { width: 12%; }
+.tabla th:nth-child(6) { width: 16%; }
+.tabla th:nth-child(7) { width: 12%; }
+
+.tabla td {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tabla th,

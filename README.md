@@ -80,7 +80,8 @@ git clone <url-del-repo> && cd EjercicioPractico
 # 2. Crear el archivo de variables de entorno
 cp .env.example .env
 
-# 3. Editar .env con tus valores reales (DB_*, API_CORREOS_*, VITE_API_URL)
+# 3. Para desarrollo local, los valores DB_* / PORT / VITE_API_URL de ejemplo sirven.
+#    Sustituye DB_PASSWORD y configura API_CORREOS_URL/KEY si tienes credenciales B&B reales.
 
 # 4. Construir y levantar los 3 servicios
 docker compose up --build
@@ -112,9 +113,9 @@ Archivo `.env` en la raíz (copia de `.env.example`):
 |---|---|---|
 | `DB_HOST` | Host de PostgreSQL. En Docker Compose debe ser `db` (nombre del servicio). En local: `localhost` | `db` |
 | `DB_PORT` | Puerto de PostgreSQL | `5432` |
-| `DB_USER` | Usuario de la base de datos | `demo` |
-| `DB_PASSWORD` | Contraseña del usuario | `demo123` |
-| `DB_NAME` | Nombre de la base de datos | `demo` |
+| `DB_USER` | Usuario de la base de datos | `solicitudes_app` |
+| `DB_PASSWORD` | Contraseña local de ejemplo; cámbiala antes de usar fuera de desarrollo | `change_me_local` |
+| `DB_NAME` | Nombre de la base de datos | `solicitudes_db` |
 | `PORT` | Puerto en el que escucha el backend Express | `3000` |
 | `API_CORREOS_URL` | URL base de la API externa de correos B&B (sin barra final) | `https://api.byb.example.com` |
 | `API_CORREOS_KEY` | API key para `Authorization: Bearer …` | `sk-…` |
@@ -418,13 +419,15 @@ docker compose down -v
 docker compose up -d --build backend
 docker compose up -d --build frontend
 
-# Entrar a la consola de PostgreSQL
-docker compose exec db psql -U demo -d demo
+# Entrar a PostgreSQL con las credenciales configuradas en .env
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 
 # Ver las tablas creadas por init.sql
-docker compose exec db psql -U demo -d demo -c '\dt'
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\\dt"'
 
-# Ejecutar la prueba rápida end-to-end (crea una solicitud y lista)
+# Verificar health, crear solicitud, listar y consultar detalle
+./scripts/verify.sh
+# Smoke test alternativo
 ./scripts/smoke-test.sh
 ```
 
@@ -444,7 +447,8 @@ docker compose exec db psql -U demo -d demo -c '\dt'
 ├── docs/
 │   └── CHECKLIST_CAPTURAS.md    # Checklist de capturas requeridas
 ├── scripts/
-│   └── smoke-test.sh            # Prueba rápida con curl
+│   ├── verify.sh                # Verificación E2E de 4 endpoints
+│   └── smoke-test.sh            # Smoke test con curl
 ├── db/
 │   └── init/
 │       ├── init.sql             # Esquema: solicitudes + bitacora_correos
@@ -496,5 +500,6 @@ docker compose exec db psql -U demo -d demo -c '\dt'
   los `curl` equivalentes.
 - **`backend/postman_collection.json`** — colección Postman importable (Collection v2.1)
   con los endpoints y ejemplos de request/response.
-- **`scripts/smoke-test.sh`** — prueba rápida: crea una solicitud y consulta la lista.
+- **`scripts/verify.sh`** — verificación E2E de health, creación, listado y detalle (requiere `curl` y `python3`).
+- **`scripts/smoke-test.sh`** — smoke test alternativo con curl de los endpoints principales.
 - **`docs/CHECKLIST_CAPTURAS.md`** — checklist de capturas de pantalla requeridas.
