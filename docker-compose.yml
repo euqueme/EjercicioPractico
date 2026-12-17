@@ -40,6 +40,7 @@ services:
       - DB_NAME=${DB_NAME}
       - API_CORREOS_URL=${API_CORREOS_URL}
       - API_CORREOS_KEY=${API_CORREOS_KEY}
+      - API_CORREOS_MODE=${API_CORREOS_MODE:-real}
     depends_on:
       db:
         condition: service_healthy

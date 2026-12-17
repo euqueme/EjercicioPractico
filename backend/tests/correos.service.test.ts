@@ -17,6 +17,7 @@ describe('correosService', () => {
   beforeEach(() => {
     process.env.API_CORREOS_URL = 'https://api.byb.test';
     process.env.API_CORREOS_KEY = 'test-key-123';
+    delete process.env.API_CORREOS_MODE;
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
   });
@@ -167,5 +168,51 @@ describe('correosService', () => {
     expect(payload.to).toEqual(['destino@ejemplo.com']);
     expect(payload.templateData?.companyName).toBe('BYB');
     expect(payload.templateData?.headerTitle).toBe('Asunto');
+  });
+
+  // ---------- Modo mock ----------
+  it('API_CORREOS_MODE=mock: responde exitoso sin llamar a axios (URL/KEY vacías)', async () => {
+    delete process.env.API_CORREOS_URL;
+    delete process.env.API_CORREOS_KEY;
+    process.env.API_CORREOS_MODE = 'mock';
+
+    const resultado = await correosService.enviarSolicitud(solicitud);
+
+    expect(resultado.ok).toBe(true);
+    expect(resultado.codigoHttp).toBe(200);
+    expect(resultado.respuesta).toMatchObject({ status: 'accepted', mock: true });
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it('API_CORREOS_MODE=mock: incluye destinatario y asunto de la solicitud', async () => {
+    process.env.API_CORREOS_MODE = 'MOCK'; // case-insensitive
+
+    const resultado = await correosService.enviarSolicitud(solicitud);
+
+    expect(resultado.respuesta).toMatchObject({
+      destinatario: 'destino@ejemplo.com',
+      asunto: 'Asunto',
+    });
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it('API_CORREOS_MODE=real (default): llama a la API externa', async () => {
+    process.env.API_CORREOS_MODE = 'real';
+    mockedAxios.post.mockResolvedValueOnce({ status: 200, data: { messageId: 'x' } } as never);
+
+    const resultado = await correosService.enviarSolicitud(solicitud);
+
+    expect(resultado.ok).toBe(true);
+    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin API_CORREOS_MODE: comportamiento real (necesita URL/KEY)', async () => {
+    delete process.env.API_CORREOS_URL;
+    delete process.env.API_CORREOS_KEY;
+
+    const resultado = await correosService.enviarSolicitud(solicitud);
+
+    expect(resultado.ok).toBe(false);
+    expect(mockedAxios.post).not.toHaveBeenCalled();
   });
 });

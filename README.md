@@ -117,8 +117,9 @@ Archivo `.env` en la raíz (copia de `.env.example`):
 | `DB_PASSWORD` | Contraseña local de ejemplo; cámbiala antes de usar fuera de desarrollo | `change_me_local` |
 | `DB_NAME` | Nombre de la base de datos | `solicitudes_db` |
 | `PORT` | Puerto en el que escucha el backend Express | `3000` |
-| `API_CORREOS_URL` | URL base de la API externa de correos B&B (sin barra final) | `https://api.byb.example.com` |
-| `API_CORREOS_KEY` | API key para `Authorization: Bearer …` | `sk-…` |
+| `API_CORREOS_URL` | URL base de la API externa de correos B&B (sin barra final). Vacía si `API_CORREOS_MODE=mock` | `https://api.byb.example.com` |
+| `API_CORREOS_KEY` | API key para `Authorization: Bearer …`. Vacía si `API_CORREOS_MODE=mock` | `sk-…` |
+| `API_CORREOS_MODE` | `mock` = simula envíos exitosos sin salir de la máquina (ideal para demos); `real` (default) = llama a la API externa | `mock` |
 | `VITE_API_URL` | URL base de la API vista desde el navegador. Se hornea en el build de Vite | `http://localhost:3000` |
 
 > **Nota:** `VITE_API_URL` se inyecta en **build time** (Vite). Si la cambias, debes
@@ -356,6 +357,10 @@ HTTP, sin necesidad de una base de datos real.
 - La solicitud se guarda **antes** de enviar: si el correo falla, no se pierde.
 - La actualización de estado y la inserción en bitácora se hacen en una transacción
   lógica para que ambos cambios sean atómicos.
+- **Demo sin API real:** con `API_CORREOS_MODE=mock` el backend simula envíos
+  exitosos (HTTP 200, `messageId: mock-…`, `mock: true` en bitácora) sin salir de
+  la máquina; así el flujo completo se demuestra sin credenciales B&B. Con
+  `real` (default) usa la API externa configurada.
 
 ### Otras decisiones
 

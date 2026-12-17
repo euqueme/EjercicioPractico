@@ -57,6 +57,34 @@ const TIMEOUT_MS = 10_000;
 const DEFAULT_TEMPLATE_DATA: TemplateData = { companyName: 'BYB', headerTitle: 'Titulo' };
 
 /**
+ * Modo de operación del servicio de correos:
+ *   - 'real' (default): llama a la API externa configurada.
+ *   - 'mock': simula una respuesta exitosa sin salir de la máquina.
+ *
+ * Se controla con la variable API_CORREOS_MODE ('mock' | 'real').
+ */
+function esModoMock(): boolean {
+  return (process.env.API_CORREOS_MODE ?? '').trim().toLowerCase() === 'mock';
+}
+
+/**
+ * Respuesta simulada (mock) con la misma forma que devuelve la API B&B.
+ */
+function respuestaMock(payload: EnviarCorreoPayload): ResultadoEnvio {
+  return {
+    ok: true,
+    codigoHttp: 200,
+    respuesta: {
+      messageId: `mock-${Date.now()}`,
+      status: 'accepted',
+      mock: true,
+      destinatario: payload.to.join(', '),
+      asunto: payload.subject,
+    },
+  };
+}
+
+/**
  * Lee URL y API key del entorno en cada llamada.
  * Se lee dinámicamente (no en un const de módulo) para que los tests
  * que hacen process.env.XXX = ... y las pruebas con dotenv funcionen sin problemas.
@@ -115,6 +143,12 @@ export const correosService = {
    * No lanza excepciones: devuelve { ok, codigoHttp, respuesta }.
    */
   async enviar(payload: EnviarCorreoPayload): Promise<ResultadoEnvio> {
+    // Modo mock: responder exitoso sin llamar a la API externa
+    if (esModoMock()) {
+      console.warn('[correos] API_CORREOS_MODE=mock: simulando envío exitoso');
+      return respuestaMock(payload);
+    }
+
     const { url, apiKey } = getConfig();
 
     if (!url || !apiKey) {
