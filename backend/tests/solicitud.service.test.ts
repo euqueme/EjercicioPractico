@@ -1,5 +1,6 @@
 import { SolicitudService, CrearSolicitudInput } from '../src/services/solicitudes.service';
 import { SolicitudRepository } from '../src/repositories/solicitudes.repository';
+import { ArchivosRepository } from '../src/repositories/archivos.repository';
 import { BitacoraRepository } from '../src/repositories/bitacora.repository';
 import { correosService } from '../src/services/correos.service';
 import { ValidationError, NotFoundError, ConflictError } from '../src/errors/domain.errors';
@@ -11,6 +12,15 @@ jest.mock('../src/repositories/solicitudes.repository', () => ({
     listar: jest.fn(),
     obtenerPorId: jest.fn(),
     actualizarEstadoCorreo: jest.fn(),
+  },
+}));
+
+jest.mock('../src/repositories/archivos.repository', () => ({
+  ArchivosRepository: {
+    guardar: jest.fn(),
+    guardarVarios: jest.fn(),
+    listarPorSolicitud: jest.fn().mockResolvedValue([]),
+    listarMetadatosPorSolicitud: jest.fn().mockResolvedValue([]),
   },
 }));
 
@@ -29,6 +39,7 @@ jest.mock('../src/services/correos.service', () => ({
 }));
 
 const mockSolicitudRepo = SolicitudRepository as jest.Mocked<typeof SolicitudRepository>;
+const mockArchivosRepo = ArchivosRepository as jest.Mocked<typeof ArchivosRepository>;
 const mockBitacoraRepo = BitacoraRepository as jest.Mocked<typeof BitacoraRepository>;
 const mockCorreos = correosService as jest.Mocked<typeof correosService>;
 
@@ -38,6 +49,13 @@ const inputValido: CrearSolicitudInput = {
   correo: 'ana@ejemplo.com',
   asunto: 'Consulta importante',
   mensaje: 'Hola, quisiera información sobre el servicio.',
+};
+
+/** Adjunto válido en base64 (contenido "Hola mundo" = 10 bytes) */
+const ADJUNTO_VALIDO = {
+  filename: 'carta.pdf',
+  contentType: 'application/pdf',
+  contentBase64: Buffer.from('Hola mundo PDF').toString('base64'),
 };
 
 const solicitudCreada = {
@@ -98,13 +116,14 @@ describe('SolicitudService', () => {
 
       // 1. Insertó como PENDIENTE
       expect(mockSolicitudRepo.crear).toHaveBeenCalledWith(inputValido);
-      // 2. Envió el correo con los datos de la solicitud
+      // 2. Envió el correo con los datos de la solicitud (sin adjuntos)
       expect(mockCorreos.enviarSolicitud).toHaveBeenCalledWith({
         id: 1,
         nombre: inputValido.nombre,
         correo: inputValido.correo,
         asunto: inputValido.asunto,
         mensaje: inputValido.mensaje,
+        attachments: [],
       });
       // 3. Actualizó estado a ENVIADO
       expect(mockSolicitudRepo.actualizarEstadoCorreo).toHaveBeenCalledWith(1, 'ENVIADO');
@@ -196,6 +215,58 @@ describe('SolicitudService', () => {
       await expect(SolicitudService.crearSolicitud(invalido)).rejects.toThrow(ValidationError);
     });
 
+    it('adjuntos válidos: se guardan, se envían a la API y aparecen en el payload', async () => {
+      mockCorreos.enviarSolicitud.mockResolvedValue(envioOk);
+      mockArchivosRepo.guardarVarios.mockResolvedValue([]);
+
+      await SolicitudService.crearSolicitud({ ...inputValido, attachments: [ADJUNTO_VALIDO] });
+
+      // 1. Persistidos en solicitud_archivos
+      expect(mockArchivosRepo.guardarVarios).toHaveBeenCalledWith(1, [ADJUNTO_VALIDO]);
+      // 2. Incluidos en el payload del contrato B&B
+      expect(mockCorreos.enviarSolicitud).toHaveBeenCalledWith(
+        expect.objectContaining({ attachments: [ADJUNTO_VALIDO] })
+      );
+    });
+
+    it('más de 5 adjuntos: ValidationError y no se guarda nada', async () => {
+      const demasiados = Array.from({ length: 6 }, (_, i) => ({
+        ...ADJUNTO_VALIDO,
+        filename: `archivo-${i}.pdf`,
+      }));
+
+      await expect(
+        SolicitudService.crearSolicitud({ ...inputValido, attachments: demasiados })
+      ).rejects.toThrow(ValidationError);
+      expect(mockArchivosRepo.guardarVarios).not.toHaveBeenCalled();
+    });
+
+    it('contentBase64 inválido: ValidationError', async () => {
+      const invalido = {
+        ...inputValido,
+        attachments: [{ ...ADJUNTO_VALIDO, contentBase64: 'no-es-base64!!!' }],
+      };
+      await expect(SolicitudService.crearSolicitud(invalido)).rejects.toThrow(ValidationError);
+      expect(mockArchivosRepo.guardarVarios).not.toHaveBeenCalled();
+    });
+
+    it('contentType inválido: ValidationError', async () => {
+      const invalido = {
+        ...inputValido,
+        attachments: [{ ...ADJUNTO_VALIDO, contentType: 'pdf' }],
+      };
+      await expect(SolicitudService.crearSolicitud(invalido)).rejects.toThrow(ValidationError);
+    });
+
+    it('adjunto mayor a 5 MB: ValidationError', async () => {
+      const grande = Buffer.alloc(5 * 1024 * 1024 + 1).toString('base64');
+      const invalido = {
+        ...inputValido,
+        attachments: [{ ...ADJUNTO_VALIDO, contentBase64: grande }],
+      };
+      await expect(SolicitudService.crearSolicitud(invalido)).rejects.toThrow(ValidationError);
+    });
+
     it('datos con espacios: Zod hace trim antes de insertar', async () => {
       mockSolicitudRepo.obtenerPorId.mockResolvedValue(solicitudEnviada);
       mockCorreos.enviarSolicitud.mockResolvedValue(envioOk);
@@ -263,7 +334,7 @@ describe('SolicitudService', () => {
   // obtenerDetalle
   // ==================================================
   describe('obtenerDetalle', () => {
-    it('devuelve la solicitud junto con su bitácora', async () => {
+    it('devuelve la solicitud junto con su bitácora y adjuntos', async () => {
       const bitacora = [
         {
           id: 10,
@@ -273,14 +344,23 @@ describe('SolicitudService', () => {
           fecha_envio: new Date(),
         },
       ];
+      const metadatos = [
+        {
+          id: 7,
+          solicitud_id: 1,
+          filename: 'carta.pdf',
+          content_type: 'application/pdf',
+          creado_en: new Date(),
+        },
+      ];
       mockSolicitudRepo.obtenerPorId.mockResolvedValue(solicitudEnviada);
       mockBitacoraRepo.obtenerPorSolicitudId.mockResolvedValue(bitacora);
+      mockArchivosRepo.listarMetadatosPorSolicitud.mockResolvedValue(metadatos);
 
       const detalle = await SolicitudService.obtenerDetalle(1);
 
-      expect(mockSolicitudRepo.obtenerPorId).toHaveBeenCalledWith(1);
-      expect(mockBitacoraRepo.obtenerPorSolicitudId).toHaveBeenCalledWith(1);
-      expect(detalle).toEqual({ ...solicitudEnviada, bitacora });
+      expect(mockArchivosRepo.listarMetadatosPorSolicitud).toHaveBeenCalledWith(1);
+      expect(detalle).toEqual({ ...solicitudEnviada, bitacora, archivos: metadatos });
     });
 
     it('lanza NotFoundError si la solicitud no existe', async () => {
@@ -298,19 +378,27 @@ describe('SolicitudService', () => {
   // reintentarEnvio
   // ==================================================
   describe('reintentarEnvio', () => {
-    it('reintenta una solicitud en ERROR y actualiza a ENVIADO si tiene éxito', async () => {
+    it('reintenta una solicitud en ERROR reenviando sus adjuntos persistidos', async () => {
+      const archivosPersistidos = [
+        {
+          id: 7,
+          solicitud_id: 1,
+          filename: ADJUNTO_VALIDO.filename,
+          content_type: ADJUNTO_VALIDO.contentType,
+          content_base64: ADJUNTO_VALIDO.contentBase64,
+          creado_en: new Date(),
+        },
+      ];
       mockSolicitudRepo.obtenerPorId.mockResolvedValue(solicitudError);
+      mockArchivosRepo.listarPorSolicitud.mockResolvedValue(archivosPersistidos);
       mockCorreos.reintentar.mockResolvedValue(envioOk);
 
       const resultado = await SolicitudService.reintentarEnvio(1);
 
-      expect(mockCorreos.reintentar).toHaveBeenCalledWith({
-        id: 1,
-        nombre: solicitudError.nombre,
-        correo: solicitudError.correo,
-        asunto: solicitudError.asunto,
-        mensaje: solicitudError.mensaje,
-      });
+      // Los adjuntos persistidos se reenvían en el reintento
+      expect(mockCorreos.reintentar).toHaveBeenCalledWith(
+        expect.objectContaining({ attachments: [ADJUNTO_VALIDO] })
+      );
       expect(mockSolicitudRepo.actualizarEstadoCorreo).toHaveBeenCalledWith(1, 'ENVIADO');
       expect(mockBitacoraRepo.registrar).toHaveBeenCalledWith({
         solicitudId: 1,

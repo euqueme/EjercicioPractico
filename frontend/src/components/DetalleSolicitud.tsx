@@ -9,14 +9,17 @@ import styles from './DetalleSolicitud.module.css';
 type EstadoCarga = 'cargando' | 'error' | 'no-encontrada' | 'listo';
 
 /**
- * Detalle de una solicitud: todos sus campos + bitácora de correos.
- * Consume GET /api/solicitudes/:id. Maneja 404 con mensaje claro.
+ * Detalle de una solicitud: campos, adjuntos, bitácora de correos
+ * y botón de reintento cuando el estado es ERROR.
  */
 export function DetalleSolicitud() {
   const { id } = useParams<{ id: string }>();
   const [solicitud, setSolicitud] = useState<SolicitudDetalle | null>(null);
   const [estado, setEstado] = useState<EstadoCarga>('cargando');
   const [mensajeError, setMensajeError] = useState<string | null>(null);
+  const [reintentando, setReintentando] = useState(false);
+  const [mensajeReintento, setMensajeReintento] = useState<string | null>(null);
+  const [errorReintento, setErrorReintento] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
     const idNumerico = Number(id);
@@ -45,6 +48,29 @@ export function DetalleSolicitud() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  /** Reintenta el envío de la solicitud (solo disponible en estado ERROR). */
+  async function handleReintentar(): Promise<void> {
+    if (!solicitud) return;
+    setReintentando(true);
+    setErrorReintento(null);
+    setMensajeReintento(null);
+    try {
+      const actualizada = await solicitudesApi.reintentar(solicitud.id);
+      setSolicitud((prev) =>
+        prev ? { ...prev, estado_correo: actualizada.estado_correo } : prev
+      );
+      // Recarga la bitácora para mostrar el nuevo intento
+      await cargar();
+      setMensajeReintento(
+        `Reintento ejecutado. Nuevo estado: ${actualizada.estado_correo}`
+      );
+    } catch (err) {
+      setErrorReintento(err instanceof Error ? err.message : 'Error al reintentar el envío');
+    } finally {
+      setReintentando(false);
+    }
+  }
 
   return (
     <section className={styles.contenedor}>
@@ -104,6 +130,48 @@ export function DetalleSolicitud() {
               <dt>Creada el</dt>
               <dd>{formatearFecha(solicitud.creado_en)}</dd>
             </dl>
+
+            {/* Adjuntos de la solicitud */}
+            {solicitud.archivos.length > 0 && (
+              <>
+                <h2 className={styles.subtitulo}>
+                  Archivos adjuntos{' '}
+                  <span className={styles.conteo}>({solicitud.archivos.length})</span>
+                </h2>
+                <ul className={styles.archivos}>
+                  {solicitud.archivos.map((a) => (
+                    <li key={a.id}>
+                      <span className={styles.nombreArchivo}>{a.filename}</span>{' '}
+                      <span className={styles.tipoArchivo}>{a.content_type}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+            {/* Reintento de envío: solo para solicitudes en ERROR */}
+            {solicitud.estado_correo === 'ERROR' && (
+              <div className={styles.zonaReintento}>
+                {mensajeReintento && (
+                  <div className="alert alert-success" role="status">
+                    {mensajeReintento}
+                  </div>
+                )}
+                {errorReintento && (
+                  <div className="alert alert-error" role="alert">
+                    {errorReintento}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void handleReintentar()}
+                  disabled={reintentando}
+                >
+                  {reintentando ? 'Reintentando…' : '↻ Reintentar envío'}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="card">

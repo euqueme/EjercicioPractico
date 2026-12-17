@@ -50,6 +50,8 @@ export interface SolicitudParaEnvio {
   correo: string;
   asunto: string;
   mensaje: string;
+  /** Adjuntos opcionales ya validados por el servicio de solicitudes */
+  attachments?: Attachment[];
 }
 
 // ---------- Configuración ----------
@@ -104,7 +106,7 @@ export function construirPayload(solicitud: SolicitudParaEnvio): EnviarCorreoPay
     subject: solicitud.asunto,
     body: solicitud.mensaje,
     priority: 'normal',
-    attachments: [],
+    attachments: solicitud.attachments ?? [],
     templateData: {
       ...DEFAULT_TEMPLATE_DATA,
       headerTitle: solicitud.asunto,

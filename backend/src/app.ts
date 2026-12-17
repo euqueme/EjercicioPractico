@@ -21,7 +21,8 @@ export function createApp(): Application {
       credentials: true,
     })
   );
-  app.use(express.json({ limit: '1mb' }));
+  // Los adjuntos viajan en base64 dentro del JSON: 5 MB binarios ≈ 6.7 MB base64 por archivo.
+  app.use(express.json({ limit: '36mb' }));
 
   /* ---------- Log de peticiones ---------- */
   app.use(requestLogger);

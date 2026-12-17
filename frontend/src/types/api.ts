@@ -5,6 +5,13 @@
 
 export type EstadoCorreo = 'PENDIENTE' | 'ENVIADO' | 'ERROR';
 
+/** Adjunto tal como lo define el contrato B&B */
+export interface Attachment {
+  filename: string;
+  contentType: string;
+  contentBase64: string;
+}
+
 /** Solicitud tal como la devuelve el backend */
 export interface Solicitud {
   id: number;
@@ -16,9 +23,19 @@ export interface Solicitud {
   creado_en: string; // ISO date string desde JSON
 }
 
+/** Adjunto en el detalle (sin contenido base64, solo metadatos) */
+export interface ArchivoMetadatos {
+  id: number;
+  solicitud_id: number;
+  filename: string;
+  content_type: string;
+  creado_en: string;
+}
+
 /** Solicitud con su bitácora de envíos (respuesta de GET /api/solicitudes/:id) */
 export interface SolicitudDetalle extends Solicitud {
   bitacora: BitacoraCorreo[];
+  archivos: ArchivoMetadatos[];
 }
 
 /** Registro de la bitácora de envíos de correo */
@@ -45,6 +62,7 @@ export interface CrearSolicitudPayload {
   correo: string;
   asunto: string;
   mensaje: string;
+  attachments?: Attachment[];
 }
 
 /** Respuesta de error de validación de la API */

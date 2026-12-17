@@ -1,6 +1,9 @@
 import { ChangeEvent, FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { solicitudesApi } from '../services/solicitudes.service';
+import {
+  solicitudesApi,
+  MAX_ADJUNTOS,
+} from '../services/solicitudes.service';
 import type { CrearSolicitudPayload, Solicitud } from '../types/api';
 import styles from './FormularioNuevaSolicitud.module.css';
 
@@ -57,6 +60,8 @@ export function FormularioNuevaSolicitud() {
   const [enviando, setEnviando] = useState(false);
   const [errorGlobal, setErrorGlobal] = useState<string | null>(null);
   const [creada, setCreada] = useState<Solicitud | null>(null);
+  const [archivos, setArchivos] = useState<File[]>([]);
+  const [errorArchivos, setErrorArchivos] = useState<string[]>([]);
 
   function handleChange(
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -83,17 +88,23 @@ export function FormularioNuevaSolicitud() {
     setCreada(null);
 
     const erroresValidacion = validarSolicitud(valores);
+    const erroresDeArchivos = solicitudesApi.validarArchivos(archivos);
+    setErrorArchivos(erroresDeArchivos);
     setErrores(erroresValidacion);
     setTocado({ nombre: true, correo: true, asunto: true, mensaje: true });
-    if (Object.keys(erroresValidacion).length > 0) return;
+    if (Object.keys(erroresValidacion).length > 0 || erroresDeArchivos.length > 0) return;
 
     setEnviando(true);
     try {
+      const attachments =
+        archivos.length > 0 ? await solicitudesApi.filesToAttachments(archivos) : undefined;
+
       const solicitud = await solicitudesApi.crear({
         nombre: valores.nombre.trim(),
         correo: valores.correo.trim(),
         asunto: valores.asunto.trim(),
         mensaje: valores.mensaje.trim(),
+        attachments,
       });
       setCreada(solicitud);
 
@@ -208,6 +219,42 @@ export function FormularioNuevaSolicitud() {
           <p id="error-mensaje" className={styles.error} role="alert">
             {errores.mensaje}
           </p>
+        )}
+      </div>
+
+      <div className={styles.campo}>
+        <label htmlFor="adjuntos">
+          Archivos adjuntos <span className={styles.hint}>(opcional, máx. {MAX_ADJUNTOS} × 5 MB)</span>
+        </label>
+        <input
+          id="adjuntos"
+          name="adjuntos"
+          type="file"
+          multiple
+          onChange={(e) => {
+            const seleccionados = Array.from(e.target.files ?? []);
+            setArchivos(seleccionados);
+            setErrorArchivos(solicitudesApi.validarArchivos(seleccionados));
+          }}
+          aria-invalid={errorArchivos.length > 0}
+          aria-describedby={errorArchivos.length > 0 ? 'error-adjuntos' : undefined}
+          accept=".pdf,.png,.jpg,.jpeg,.txt,.doc,.docx,.xls,.xlsx"
+        />
+        {archivos.length > 0 && (
+          <ul className={styles.listaArchivos}>
+            {archivos.map((f) => (
+              <li key={f.name}>
+                {f.name} <span className={styles.tamano}>({(f.size / 1024).toFixed(0)} KB)</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {errorArchivos.length > 0 && (
+          <div id="error-adjuntos" role="alert" className={styles.error}>
+            {errorArchivos.map((msg) => (
+              <p key={msg}>{msg}</p>
+            ))}
+          </div>
         )}
       </div>
 

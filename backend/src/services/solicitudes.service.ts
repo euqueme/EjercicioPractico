@@ -1,8 +1,42 @@
 import { z } from 'zod';
 import { SolicitudRepository, Solicitud, EstadoCorreo } from '../repositories/solicitudes.repository';
+import { ArchivosRepository, ArchivoAdjunto } from '../repositories/archivos.repository';
 import { BitacoraRepository, BitacoraCorreo } from '../repositories/bitacora.repository';
 import { correosService, ResultadoEnvio } from './correos.service';
 import { ValidationError, NotFoundError, ConflictError } from '../errors/domain.errors';
+
+// =====================================================
+// Adjuntos (attachments)
+// =====================================================
+const MAX_ADJUNTOS = 5;
+const MAX_TAMANO_BINARIO = 5 * 1024 * 1024; // 5 MB por archivo (binario)
+
+const BASE64_REGEX = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** Esquema de un adjunto (contentBase64 tal como lo define el contrato B&B) */
+export const adjuntoSchema = z.object({
+  filename: z.string().trim().min(1, 'Nombre de archivo obligatorio').max(255),
+  contentType: z
+    .string()
+    .trim()
+    .regex(/^[-\w.+]+\/[-\w.+]+$/, 'contentType inválido (debe ser tipo/subtipo)')
+    .max(100),
+  contentBase64: z
+    .string()
+    .trim()
+    .regex(BASE64_REGEX, 'contentBase64 no es base64 válido')
+    .max(Math.ceil(MAX_TAMANO_BINARIO * 4 / 3) + 100, 'El archivo supera 5 MB')
+    .refine((v) => {
+      // Tamaño binario real decodificado ≤ 5 MB
+      try {
+        return Buffer.from(v, 'base64').length <= MAX_TAMANO_BINARIO;
+      } catch {
+        return false;
+      }
+    }, 'El archivo supera el tamaño máximo de 5 MB'),
+});
+
+export type AdjuntoInput = z.infer<typeof adjuntoSchema>;
 
 // =====================================================
 // Esquema de validación (Zod)
@@ -28,13 +62,16 @@ export const crearSolicitudSchema = z.object({
     .trim()
     .min(5, 'El mensaje debe tener al menos 5 caracteres')
     .max(2000, 'El mensaje no puede superar 2000 caracteres'),
+  /** Adjuntos opcionales: máximo 5, cada uno ≤ 5 MB en base64 */
+  attachments: z.array(adjuntoSchema).max(MAX_ADJUNTOS, `Máximo ${MAX_ADJUNTOS} adjuntos`).optional(),
 });
 
 export type CrearSolicitudInput = z.infer<typeof crearSolicitudSchema>;
 
-/** Detalle de una solicitud: solicitud + su bitácora de envíos */
+/** Detalle de una solicitud: solicitud + bitácora + adjuntos */
 export interface SolicitudDetalle extends Solicitud {
   bitacora: BitacoraCorreo[];
+  archivos: Omit<ArchivoAdjunto, 'content_base64'>[];
 }
 
 // =====================================================
@@ -89,9 +126,15 @@ export const SolicitudService = {
       );
     }
     const valido = parsed.data;
+    const adjuntos = valido.attachments ?? [];
 
     // 2. Insertar como PENDIENTE (estado por defecto de la tabla)
     const solicitud = await SolicitudRepository.crear(valido);
+
+    // 2b. Guardar adjuntos (si vienen) para persistencia y reintento
+    if (adjuntos.length > 0) {
+      await ArchivosRepository.guardarVarios(solicitud.id, adjuntos);
+    }
 
     // 3. Enviar correo (enviarConfirmacion) — nunca lanza, devuelve ResultadoEnvio
     const resultado = await correosService.enviarSolicitud({
@@ -100,6 +143,7 @@ export const SolicitudService = {
       correo: solicitud.correo,
       asunto: solicitud.asunto,
       mensaje: solicitud.mensaje,
+      attachments: adjuntos,
     });
 
     // 4. Actualizar estado + registrar bitácora SIEMPRE
@@ -134,7 +178,8 @@ export const SolicitudService = {
       throw new NotFoundError(`Solicitud ${id} no encontrada`);
     }
     const bitacora = await BitacoraRepository.obtenerPorSolicitudId(id);
-    return { ...solicitud, bitacora };
+    const archivos = await ArchivosRepository.listarMetadatosPorSolicitud(id);
+    return { ...solicitud, bitacora, archivos };
   },
 
   /**
@@ -154,12 +199,19 @@ export const SolicitudService = {
       );
     }
 
+    // Reenviar incluyendo los adjuntos originales persistidos
+    const archivos = await ArchivosRepository.listarPorSolicitud(id);
     const resultado = await correosService.reintentar({
       id: solicitud.id,
       nombre: solicitud.nombre,
       correo: solicitud.correo,
       asunto: solicitud.asunto,
       mensaje: solicitud.mensaje,
+      attachments: archivos.map((a) => ({
+        filename: a.filename,
+        contentType: a.content_type,
+        contentBase64: a.content_base64,
+      })),
     });
 
     const actualizada = await persistirResultadoEnvio(solicitud.id, resultado);
